@@ -130,7 +130,7 @@ data class AppStrings(
     val updateNotificationChannel: String,
     val vpnConnectTimeout: String = "Connection timed out. Try again.",
     val securityTitle: String = "Security",
-    val securitySubtitle: String = "Kill switch, IPv6, QUIC/UDP, leak alerts",
+    val securitySubtitle: String = "Always-on VPN, IPv6, QUIC/UDP, leak alerts",
     val diagnosticsTitle: String = "Diagnostics",
     val diagnosticsSubtitle: String = "IP, latency, DNS, IPv6",
     val alwaysOnVpn: String = "Always-on VPN",
@@ -283,7 +283,7 @@ fun languageDropdownItems(uiLanguage: AppLanguage): List<Pair<AppLanguage, Strin
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
     AppLanguage.IT -> AppStrings(
         securityTitle = "Sicurezza",
-        securitySubtitle = "Kill switch, IPv6, QUIC/UDP, avvisi leak",
+        securitySubtitle = "Always-on VPN, IPv6, QUIC/UDP, avvisi leak",
         diagnosticsTitle = "Diagnostica",
         diagnosticsSubtitle = "IP, latenza, DNS, IPv6",
         alwaysOnVpn = "Always-on VPN",

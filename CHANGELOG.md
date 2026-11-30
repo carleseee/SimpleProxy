@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5
+
+- Fixed the Security subtitle: replaced the "Kill switch" reference with "Always-on VPN", matching the feature actually shown in the screen.
+
 ## 1.0.4
 
 - New "Proxy" DNS mode: DNS queries are sent through the tunnel and the proxy. It is now the default.
