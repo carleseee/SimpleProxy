@@ -82,9 +82,9 @@ class SettingsRepository private constructor(context: Context) {
         val storedSplitMode = prefs.getString("split_tunnel_mode", null)
             ?.let { runCatching { SplitTunnelMode.valueOf(it) }.getOrNull() } ?: SplitTunnelMode.EXCLUDE
         val storedExcluded = prefs.getStringSet("excluded_apps", null)?.toSet() ?: emptySet()
-        // 1.0.3 applies the Super Proxy-compatible defaults once to existing
-        // installs: an include-list VPN is switched to the safe exclude mode,
-        // and IPv6 stays outside the tunnel unless the user enables it again.
+        // 1.0.3 applies the new defaults once to existing installs: an
+        // include-list VPN is switched to the safe exclude mode, and IPv6
+        // stays outside the tunnel unless the user enables it again.
         val migrateDefaults = !prefs.getBoolean("super_proxy_defaults_v1", false)
         val splitMode = if (migrateDefaults && storedSplitMode == SplitTunnelMode.INCLUDE) {
             SplitTunnelMode.EXCLUDE

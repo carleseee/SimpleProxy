@@ -346,7 +346,7 @@ class SimpleProxyVpnService : VpnService() {
             VpnEventLog.log(applicationContext, "tun established")
 
             activePhysicalNetwork = preEstablishPhysical
-            // Let Android choose the underlying networks (Super Proxy behaviour).
+            // Let Android choose the underlying networks.
             runCatching { setUnderlyingNetworks(null) }
             VpnEventLog.log(applicationContext, "underlying=default net=$preEstablishPhysical")
 

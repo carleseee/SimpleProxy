@@ -2,7 +2,7 @@
 
 ## 1.0.3
 
-- Tunnel now uses the same proven configuration as Super Proxy: MTU 1500, IPv4-only by default and no forced underlying network.
+- Tunnel now uses this configuration: MTU 1500, IPv4-only by default and no forced underlying network.
 - Fixed intermittent DNS failures and Chrome "connection reset" errors while the VPN was connected.
 - Disconnecting now always tears down the tunnel and removes the VPN notification; no reboot is needed.
 - The app disconnects automatically if the proxy is unreachable or the tunnel does not carry traffic (fail-open).
