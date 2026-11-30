@@ -1,8 +1,5 @@
 package com.carlese.simpleproxy.app.ui
 
-import android.content.Context
-import android.content.Intent
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +46,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.carlese.simpleproxy.app.data.AppSettings
 import com.carlese.simpleproxy.app.ui.theme.tvFocusRing
+import com.carlese.simpleproxy.app.vpn.openVpnSettings
+import com.carlese.simpleproxy.app.vpn.readAlwaysOnVpn
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,14 +58,15 @@ fun SecurityScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    var alwaysOn by remember { mutableStateOf(isAlwaysOnVpn(context)) }
+    var alwaysOn by remember { mutableStateOf(readAlwaysOnVpn(context)) }
+    val alwaysOnForThisApp = alwaysOn.isThisApp(context)
     val lifecycleOwner = LocalLifecycleOwner.current
     BackHandler { onBack() }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                alwaysOn = isAlwaysOnVpn(context)
+                alwaysOn = readAlwaysOnVpn(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -121,9 +121,9 @@ fun SecurityScreen(
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
-                            text = if (alwaysOn) strings.alwaysOnVpnActive else strings.alwaysOnVpnInactive,
+                            text = if (alwaysOnForThisApp) strings.alwaysOnVpnActive else strings.alwaysOnVpnInactive,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (alwaysOn) {
+                            color = if (alwaysOnForThisApp) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -135,6 +135,21 @@ fun SecurityScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (alwaysOnForThisApp) {
+                        Text(
+                            text = if (alwaysOn.lockdown) {
+                                strings.alwaysOnLockdownWarning
+                            } else {
+                                strings.alwaysOnActiveWarning
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (alwaysOn.lockdown) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                     Button(
                         onClick = {
                             openVpnSettings(context)
@@ -215,22 +230,5 @@ private fun SecuritySwitchRow(
             )
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-private fun isAlwaysOnVpn(context: Context): Boolean = runCatching {
-    val resolver = context.contentResolver
-    val app = Settings.Secure.getString(resolver, "always_on_vpn_app")
-    val lockdown = Settings.Secure.getInt(resolver, "always_on_vpn_lockdown", 0) == 1
-    app == context.packageName && lockdown
-}.getOrDefault(false)
-
-private fun openVpnSettings(context: Context) {
-    val vpnIntent = Intent(Settings.ACTION_VPN_SETTINGS)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    if (runCatching { context.startActivity(vpnIntent) }.isFailure) {
-        val fallback = Intent(Settings.ACTION_WIRELESS_SETTINGS)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(fallback) }
     }
 }

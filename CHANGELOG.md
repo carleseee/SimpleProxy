@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.3
+
+- Tunnel now uses the same proven configuration as Super Proxy: MTU 1500, IPv4-only by default and no forced underlying network.
+- Fixed intermittent DNS failures and Chrome "connection reset" errors while the VPN was connected.
+- Disconnecting now always tears down the tunnel and removes the VPN notification; no reboot is needed.
+- The app disconnects automatically if the proxy is unreachable or the tunnel does not carry traffic (fail-open).
+- IPv6 blocking is now opt-in in Security (off by default).
+- Removed the temporary debug controls from Diagnostics.
+- On the first launch after updating from 1.0.2, "Include selected apps" is switched to the safe "Exclude selected apps" mode and IPv6 blocking is turned off, matching the new defaults. You can re-enable both in Options and Security.
+
 ## 1.0.2
 
 - New Security screen: Always-on VPN status with a shortcut to Android settings, IPv6 blocking, QUIC/UDP blocking and leak alerts.

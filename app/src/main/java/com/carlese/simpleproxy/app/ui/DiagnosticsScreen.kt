@@ -257,6 +257,7 @@ fun DiagnosticsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
             Spacer(Modifier.height(4.dp))
         }
         }

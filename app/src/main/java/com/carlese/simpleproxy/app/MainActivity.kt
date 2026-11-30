@@ -21,6 +21,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.lifecycle.lifecycleScope
 import com.carlese.simpleproxy.app.data.AppUpdateManager
@@ -32,6 +35,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.carlese.simpleproxy.app.data.ProxyProfile
 import com.carlese.simpleproxy.app.ui.*
 import com.carlese.simpleproxy.app.ui.theme.SimpleProxyTheme
+import com.carlese.simpleproxy.app.vpn.openVpnSettings
+import com.carlese.simpleproxy.app.vpn.readAlwaysOnVpn
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 
 class MainActivity : AppCompatActivity() {
@@ -98,6 +103,7 @@ class MainActivity : AppCompatActivity() {
             var editingProfile by remember { mutableStateOf<ProxyProfile?>(null) }
             var localError by remember { mutableStateOf<String?>(null) }
             var askedNotificationsThisSession by remember { mutableStateOf(false) }
+            var showAlwaysOnStopDialog by remember { mutableStateOf(false) }
 
             val legacySignInLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.StartIntentSenderForResult(),
@@ -164,7 +170,13 @@ class MainActivity : AppCompatActivity() {
 
             fun handleToggleVpn() {
                 if (isRunning || isConnecting) {
-                    vm.stopVpn()
+                    // With Always-on VPN Android owns the tunnel: disconnecting from the app
+                    // can leave the device without connectivity (lockdown) until the VPN is back.
+                    if (readAlwaysOnVpn(this@MainActivity).isThisApp(this@MainActivity)) {
+                        showAlwaysOnStopDialog = true
+                    } else {
+                        vm.stopVpn()
+                    }
                     return
                 }
                 if (settings.activeProfileId == null) {
@@ -297,6 +309,39 @@ class MainActivity : AppCompatActivity() {
                             showAccountDialog = false
                         },
                         onDismiss = { showAccountDialog = false }
+                    )
+                }
+
+                if (showAlwaysOnStopDialog) {
+                    val lockdown = readAlwaysOnVpn(this@MainActivity).lockdown
+                    AlertDialog(
+                        onDismissRequest = { showAlwaysOnStopDialog = false },
+                        title = { Text(strings.alwaysOnDialogTitle) },
+                        text = {
+                            Text(
+                                if (lockdown) {
+                                    strings.alwaysOnDialogBodyLockdown
+                                } else {
+                                    strings.alwaysOnDialogBody
+                                }
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showAlwaysOnStopDialog = false
+                                openVpnSettings(this@MainActivity)
+                            }) {
+                                Text(strings.openSettings)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                showAlwaysOnStopDialog = false
+                                vm.stopVpn()
+                            }) {
+                                Text(strings.disconnectAnyway)
+                            }
+                        }
                     )
                 }
 

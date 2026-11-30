@@ -47,7 +47,7 @@ data class AppSettings(
     val autoCheckUpdates: Boolean = true,
     val splitTunnelMode: SplitTunnelMode = SplitTunnelMode.EXCLUDE,
     val excludedApps: Set<String> = emptySet(),
-    val blockIpv6: Boolean = true,
+    val blockIpv6: Boolean = false,
     val blockQuic: Boolean = false,
     val leakAlerts: Boolean = true,
     val activeProfileId: String? = null,
@@ -79,11 +79,25 @@ class SettingsRepository private constructor(context: Context) {
             ?.let { runCatching { AppAccentColor.valueOf(it) }.getOrNull() } ?: AppAccentColor.BLUE
         val dns = prefs.getString("dns_option", null)
             ?.let { runCatching { AppDnsOption.valueOf(it) }.getOrNull() } ?: AppDnsOption.SYSTEM
-        val splitMode = prefs.getString("split_tunnel_mode", null)
+        val storedSplitMode = prefs.getString("split_tunnel_mode", null)
             ?.let { runCatching { SplitTunnelMode.valueOf(it) }.getOrNull() } ?: SplitTunnelMode.EXCLUDE
-        val excluded = prefs.getStringSet("excluded_apps", null)?.toSet() ?: emptySet()
+        val storedExcluded = prefs.getStringSet("excluded_apps", null)?.toSet() ?: emptySet()
+        // 1.0.3 applies the Super Proxy-compatible defaults once to existing
+        // installs: an include-list VPN is switched to the safe exclude mode,
+        // and IPv6 stays outside the tunnel unless the user enables it again.
+        val migrateDefaults = !prefs.getBoolean("super_proxy_defaults_v1", false)
+        val splitMode = if (migrateDefaults && storedSplitMode == SplitTunnelMode.INCLUDE) {
+            SplitTunnelMode.EXCLUDE
+        } else {
+            storedSplitMode
+        }
+        val excluded = if (migrateDefaults && storedSplitMode == SplitTunnelMode.INCLUDE) {
+            emptySet()
+        } else {
+            storedExcluded
+        }
 
-        return AppSettings(
+        val settings = AppSettings(
             language = lang,
             themeMode = theme,
             accentColor = accent,
@@ -97,12 +111,21 @@ class SettingsRepository private constructor(context: Context) {
             autoCheckUpdates = prefs.getBoolean("auto_check_updates", true),
             splitTunnelMode = splitMode,
             excludedApps = excluded,
-            blockIpv6 = prefs.getBoolean("block_ipv6", true),
+            blockIpv6 = if (migrateDefaults) false else prefs.getBoolean("block_ipv6", false),
             blockQuic = prefs.getBoolean("block_quic", false),
             leakAlerts = prefs.getBoolean("leak_alerts", true),
             activeProfileId = prefs.getString("active_profile_id", null),
             lastSyncTime = prefs.getString("last_sync_time", null)
         )
+        if (migrateDefaults) {
+            prefs.edit {
+                putBoolean("super_proxy_defaults_v1", true)
+                putString("split_tunnel_mode", settings.splitTunnelMode.name)
+                putStringSet("excluded_apps", HashSet(settings.excludedApps))
+                putBoolean("block_ipv6", settings.blockIpv6)
+            }
+        }
+        return settings
     }
 
     private fun save(s: AppSettings) {

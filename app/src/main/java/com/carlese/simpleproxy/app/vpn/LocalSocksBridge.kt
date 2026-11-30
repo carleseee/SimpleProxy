@@ -66,6 +66,7 @@ class LocalSocksBridge(
         val server = ServerSocket(0, 128, InetAddress.getByName("127.0.0.1"))
         serverSocket = server
         localPort = server.localPort
+        logger?.invoke("listening on $localPort")
         val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope = bridgeScope
 
@@ -79,6 +80,7 @@ class LocalSocksBridge(
     }
 
     fun stop() {
+        logger?.invoke("stopped")
         runCatching { serverSocket?.close() }
         serverSocket = null
         dnsMemoryCache.clear()
@@ -97,6 +99,7 @@ class LocalSocksBridge(
     private suspend fun handleClient(client: Socket, bridgeScope: CoroutineScope) = withContext(Dispatchers.IO) {
         activeClients.add(client)
         var upstream: Socket? = null
+        var targetLabel: String? = null
         try {
             client.tcpNoDelay = true
             client.soTimeout = 30_000
@@ -142,6 +145,7 @@ class LocalSocksBridge(
             }
             val portBytes = readExact(cIn, 2)
             val targetPort = ((portBytes[0].toInt() and 0xFF) shl 8) or (portBytes[1].toInt() and 0xFF)
+            targetLabel = "$targetHost:$targetPort"
 
             if (cmd == 0x03) {
                 // RFC 1928 UDP ASSOCIATE: instrada query DNS (porta 53) in DNS-over-TCP attraverso il proxy
@@ -186,7 +190,8 @@ class LocalSocksBridge(
                 up.join()
                 down.join()
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            logger?.invoke("tcp ${targetLabel ?: "?"} failed: ${t.javaClass.simpleName}: ${t.message}")
             runCatching {
                 client.getOutputStream().write(byteArrayOf(0x05, 0x04, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
             }
@@ -290,7 +295,11 @@ class LocalSocksBridge(
         val dnsQuery = packet.copyOfRange(payloadOffset, packet.size)
         if (dnsQuery.size < 12) return
 
-        val dnsResp = resolveDnsViaProxy(dstHost, dnsQuery) ?: return
+        val dnsResp = resolveDnsViaProxy(dstHost, dnsQuery)
+        if (dnsResp == null) {
+            logger?.invoke("dns unresolved for $dstHost")
+            return
+        }
         val headerLen = payloadOffset
         val udpReply = ByteArray(headerLen + dnsResp.size)
         packet.copyInto(udpReply, 0, 0, headerLen)
@@ -412,11 +421,20 @@ class LocalSocksBridge(
 
         val isKnownDoh = dstHost in KNOWN_DOH_IPS
         if (isKnownDoh || preferDohForDns.get()) {
-            val dohTarget = if (isKnownDoh) dstHost else "1.1.1.1"
-            runCatching {
-                val resp = queryDnsOverHttps(dohTarget, dnsQuery)
-                putCachedDnsResponse(dnsQuery, resp)
-                return resp
+            val dohCandidates = when (dstHost) {
+                "1.1.1.1", "1.0.0.1" -> listOf("cloudflare-dns.com", "1.1.1.1")
+                "8.8.8.8", "8.8.4.4" -> listOf("dns.google", "8.8.8.8")
+                "94.140.14.14", "94.140.15.15" -> listOf("dns.adguard-dns.com", "94.140.14.14")
+                else -> if (preferDohForDns.get()) listOf("cloudflare-dns.com") else emptyList()
+            }
+            for (dohTarget in dohCandidates) {
+                runCatching {
+                    val resp = queryDnsOverHttps(dohTarget, dnsQuery)
+                    putCachedDnsResponse(dnsQuery, resp)
+                    return resp
+                }.onFailure {
+                    logger?.invoke("doh $dohTarget failed: ${it.javaClass.simpleName}: ${it.message}")
+                }
             }
         }
 
@@ -424,13 +442,18 @@ class LocalSocksBridge(
             val resp = queryDnsOverTcp(dstHost, dnsQuery)
             putCachedDnsResponse(dnsQuery, resp)
             return resp
+        }.onFailure {
+            logger?.invoke("dns tcp $dstHost failed: ${it.javaClass.simpleName}: ${it.message}")
         }
 
         runCatching {
-            val resp = queryDnsOverHttps("1.1.1.1", dnsQuery)
+            val resp = queryDnsOverHttps("cloudflare-dns.com", dnsQuery)
             putCachedDnsResponse(dnsQuery, resp)
             return resp
+        }.onFailure {
+            logger?.invoke("doh cloudflare-dns.com failed: ${it.javaClass.simpleName}: ${it.message}")
         }
+        logger?.invoke("dns failed for $dstHost")
         return null
     }
 
@@ -799,6 +822,9 @@ class LocalSocksBridge(
     }
 
     companion object {
+        @Volatile
+        var logger: ((String) -> Unit)? = null
+
         private val KNOWN_DOH_IPS = setOf(
             "1.1.1.1", "1.0.0.1",
             "8.8.8.8", "8.8.4.4",
