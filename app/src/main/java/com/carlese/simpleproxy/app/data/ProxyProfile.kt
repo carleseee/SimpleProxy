@@ -10,6 +10,9 @@ import java.util.UUID
 enum class ProxyProtocol { SOCKS5, SOCKS4, HTTP, HTTPS }
 
 enum class AppDnsOption(val addresses: List<String>) {
+    // DNS queries leave through the tunnel and are forwarded by the proxy.
+    PROXY(listOf("1.1.1.1", "8.8.8.8")),
+    // Let Android's Private DNS decide; the app's servers are the fallback.
     SYSTEM(listOf("1.1.1.1", "8.8.8.8")),
     ADGUARD(listOf("94.140.14.14", "94.140.15.15")),
     CLOUDFLARE(listOf("1.1.1.1", "1.0.0.1")),

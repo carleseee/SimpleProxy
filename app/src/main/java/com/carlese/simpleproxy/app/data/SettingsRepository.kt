@@ -38,7 +38,7 @@ data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val accentColor: AppAccentColor = AppAccentColor.BLUE,
     val amoledPureBlack: Boolean = false,
-    val dnsOption: AppDnsOption = AppDnsOption.SYSTEM,
+    val dnsOption: AppDnsOption = AppDnsOption.PROXY,
     val customDns: String = "",
     val autoStart: Boolean = false,
     val autoReconnect: Boolean = true,
@@ -47,7 +47,7 @@ data class AppSettings(
     val autoCheckUpdates: Boolean = true,
     val splitTunnelMode: SplitTunnelMode = SplitTunnelMode.EXCLUDE,
     val excludedApps: Set<String> = emptySet(),
-    val blockIpv6: Boolean = false,
+    val blockIpv6: Boolean = true,
     val blockQuic: Boolean = false,
     val leakAlerts: Boolean = true,
     val activeProfileId: String? = null,
@@ -77,8 +77,15 @@ class SettingsRepository private constructor(context: Context) {
             ?.let { runCatching { AppThemeMode.valueOf(it) }.getOrNull() } ?: AppThemeMode.SYSTEM
         val accent = prefs.getString("accent_color", null)
             ?.let { runCatching { AppAccentColor.valueOf(it) }.getOrNull() } ?: AppAccentColor.BLUE
-        val dns = prefs.getString("dns_option", null)
-            ?.let { runCatching { AppDnsOption.valueOf(it) }.getOrNull() } ?: AppDnsOption.SYSTEM
+        val storedDns = prefs.getString("dns_option", null)
+            ?.let { runCatching { AppDnsOption.valueOf(it) }.getOrNull() } ?: AppDnsOption.PROXY
+        val migrateDnsDefault = !prefs.getBoolean("dns_proxy_default_v1", false)
+        val migrateIpv6Block = !prefs.getBoolean("ipv6_block_default_v2", false)
+        val dns = if (migrateDnsDefault && storedDns == AppDnsOption.SYSTEM) {
+            AppDnsOption.PROXY
+        } else {
+            storedDns
+        }
         val storedSplitMode = prefs.getString("split_tunnel_mode", null)
             ?.let { runCatching { SplitTunnelMode.valueOf(it) }.getOrNull() } ?: SplitTunnelMode.EXCLUDE
         val storedExcluded = prefs.getStringSet("excluded_apps", null)?.toSet() ?: emptySet()
@@ -111,7 +118,7 @@ class SettingsRepository private constructor(context: Context) {
             autoCheckUpdates = prefs.getBoolean("auto_check_updates", true),
             splitTunnelMode = splitMode,
             excludedApps = excluded,
-            blockIpv6 = if (migrateDefaults) false else prefs.getBoolean("block_ipv6", false),
+            blockIpv6 = if (migrateIpv6Block) true else prefs.getBoolean("block_ipv6", true),
             blockQuic = prefs.getBoolean("block_quic", false),
             leakAlerts = prefs.getBoolean("leak_alerts", true),
             activeProfileId = prefs.getString("active_profile_id", null),
@@ -122,6 +129,18 @@ class SettingsRepository private constructor(context: Context) {
                 putBoolean("super_proxy_defaults_v1", true)
                 putString("split_tunnel_mode", settings.splitTunnelMode.name)
                 putStringSet("excluded_apps", HashSet(settings.excludedApps))
+                putBoolean("block_ipv6", settings.blockIpv6)
+            }
+        }
+        if (migrateDnsDefault) {
+            prefs.edit {
+                putBoolean("dns_proxy_default_v1", true)
+                putString("dns_option", settings.dnsOption.name)
+            }
+        }
+        if (migrateIpv6Block) {
+            prefs.edit {
+                putBoolean("ipv6_block_default_v2", true)
                 putBoolean("block_ipv6", settings.blockIpv6)
             }
         }

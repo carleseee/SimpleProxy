@@ -16,6 +16,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.service.quicksettings.TileService
+import android.system.OsConstants
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -215,7 +216,7 @@ class SimpleProxyVpnService : VpnService() {
             applicationContext,
             "profile=${profile.name} ${profile.protocol} ${profile.host}:${profile.port} " +
                 "split=${settings.splitTunnelMode} apps=${selectedTunnelApps.size} " +
-                "dns=${dnsServers.joinToString(",")} ipv6=${settings.blockIpv6} quic=${settings.blockQuic}"
+                "dns=${dnsServers.joinToString(",")} ipv6=${if (settings.blockIpv6) "blocked" else "allowed"} quic=${settings.blockQuic}"
         )
 
         val cm = getSystemService(ConnectivityManager::class.java)
@@ -294,11 +295,14 @@ class SimpleProxyVpnService : VpnService() {
                 .setMtu(mtu)
                 .addAddress("198.18.0.1", 32)
                 .addRoute("0.0.0.0", 0)
-            if (settings.blockIpv6) {
-                builder.addAddress("fc00::1", 128)
-                builder.addRoute("::", 0)
+            // No IPv6 address, route or DNS is added: the tunnel only carries
+            // IPv4. When blocking is on, Android installs an unreachable IPv6
+            // route. When it is off, allow the family so IPv6 falls through to
+            // the underlying network instead of being silently dropped.
+            if (!settings.blockIpv6) {
+                builder.allowFamily(OsConstants.AF_INET6)
             }
-            VpnEventLog.log(applicationContext, "builder mtu=$mtu ipv6InTunnel=${settings.blockIpv6}")
+            VpnEventLog.log(applicationContext, "builder mtu=$mtu ipv6=${if (settings.blockIpv6) "blocked" else "allowed"}")
 
             dnsServers.forEach { dns ->
                 builder.addDnsServer(dns)
@@ -357,7 +361,7 @@ class SimpleProxyVpnService : VpnService() {
                 password = if (useDirectSocks5) profile.password else "",
                 udpOverrideAddress = if (useDirectSocks5) socks5Probe.udpOverrideAddress else null,
                 mtu = mtu,
-                ipv6Enabled = settings.blockIpv6
+                ipv6Enabled = false
             )
             val configFile = File(filesDir, "hev_tunnel.yml")
             configFile.writeText(configText)
@@ -556,9 +560,9 @@ class SimpleProxyVpnService : VpnService() {
                             "private dns $strictPrivateDns:853 blocked by proxy"
                         )
                         _errorMessage.value = if (language == AppLanguage.IT) {
-                            "DNS privato Android ($strictPrivateDns:853) bloccato dal proxy. Imposta DNS privato su Automatico o Disattivato."
+                            "DNS privato Android ($strictPrivateDns:853) bloccato dal proxy. Imposta DNS privato su Automatico o Disattivato, oppure scegli DNS Proxy."
                         } else {
-                            "Android Private DNS ($strictPrivateDns) is blocked by proxy. Set Private DNS to Automatic or Off."
+                            "Android Private DNS ($strictPrivateDns) is blocked by proxy. Set Private DNS to Automatic or Off, or choose Proxy DNS."
                         }
                     }
                 }

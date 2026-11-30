@@ -219,6 +219,7 @@ private fun SecuritySwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {

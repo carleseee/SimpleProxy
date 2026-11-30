@@ -687,6 +687,7 @@ fun OptionsScreen(
                         var dnsMenuExpanded by remember { mutableStateOf(false) }
                         val dnsItems = remember(strings) {
                             listOf(
+                                AppDnsOption.PROXY to strings.dnsProxy,
                                 AppDnsOption.SYSTEM to strings.dnsSystem,
                                 AppDnsOption.ADGUARD to strings.dnsAdguard,
                                 AppDnsOption.CLOUDFLARE to strings.dnsCloudflare,
@@ -696,7 +697,7 @@ fun OptionsScreen(
                                 AppDnsOption.CUSTOM to strings.dnsCustom
                             )
                         }
-                        val currentDnsLabel = dnsItems.firstOrNull { (dns, _) -> dns == settings.dnsOption }?.second ?: strings.dnsSystem
+                        val currentDnsLabel = dnsItems.firstOrNull { (dns, _) -> dns == settings.dnsOption }?.second ?: strings.dnsProxy
 
                         Surface(
                             onClick = { dnsMenuExpanded = !dnsMenuExpanded },
@@ -816,6 +817,15 @@ fun OptionsScreen(
                                     { Text(strings.vpnInvalidCustomDns) }
                                 } else null,
                                 modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        if (settings.dnsOption == AppDnsOption.SYSTEM) {
+                            Text(
+                                text = strings.dnsSystemWarning,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(horizontal = 4.dp)
                             )
                         }
                     }

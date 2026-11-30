@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.4
+
+- New "Proxy" DNS mode: DNS queries are sent through the tunnel and the proxy. It is now the default.
+- "System/Private DNS" remains available; when selected, the app warns that a strict Private DNS can fail or bypass the proxy if port 853 is blocked.
+- Installations still on the old System default switch to Proxy DNS once; the choice can be changed in Options.
+- Fixed IPv6 blocking: the option now truly blocks IPv6 instead of routing it into the tunnel, which could break DNS and cause connection resets.
+- IPv6 blocking is on by default. When on, IPv6 is rejected immediately; when off, IPv6 can bypass the proxy and Diagnostics shows it.
+- Existing installations enable IPv6 blocking once; it can be disabled in Security.
+- Improved spacing between text and switches in Security.
+
 ## 1.0.3
 
 - Tunnel now uses this configuration: MTU 1500, IPv4-only by default and no forced underlying network.

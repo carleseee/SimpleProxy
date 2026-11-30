@@ -265,6 +265,7 @@ fun DiagnosticsScreen(
 }
 
 private fun dnsLabel(settings: AppSettings, strings: AppStrings): String = when (settings.dnsOption) {
+    AppDnsOption.PROXY -> strings.dnsProxy
     AppDnsOption.SYSTEM -> strings.dnsSystem
     AppDnsOption.ADGUARD -> strings.dnsAdguard
     AppDnsOption.CLOUDFLARE -> strings.dnsCloudflare
