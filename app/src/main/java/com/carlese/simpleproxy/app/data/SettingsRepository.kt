@@ -92,7 +92,9 @@ class SettingsRepository private constructor(context: Context) {
         // 1.0.3 applies the new defaults once to existing installs: an
         // include-list VPN is switched to the safe exclude mode, and IPv6
         // stays outside the tunnel unless the user enables it again.
-        val migrateDefaults = !prefs.getBoolean("super_proxy_defaults_v1", false)
+        val legacyDefaultsKeys = prefs.all.keys.filter { it.endsWith("_proxy_defaults_v1") }
+        val migrateDefaults = !prefs.getBoolean("tunnel_defaults_v1", false) &&
+            legacyDefaultsKeys.none { prefs.all[it] == true }
         val splitMode = if (migrateDefaults && storedSplitMode == SplitTunnelMode.INCLUDE) {
             SplitTunnelMode.EXCLUDE
         } else {
@@ -126,10 +128,15 @@ class SettingsRepository private constructor(context: Context) {
         )
         if (migrateDefaults) {
             prefs.edit {
-                putBoolean("super_proxy_defaults_v1", true)
                 putString("split_tunnel_mode", settings.splitTunnelMode.name)
                 putStringSet("excluded_apps", HashSet(settings.excludedApps))
                 putBoolean("block_ipv6", settings.blockIpv6)
+            }
+        }
+        if (!prefs.getBoolean("tunnel_defaults_v1", false) || legacyDefaultsKeys.isNotEmpty()) {
+            prefs.edit {
+                putBoolean("tunnel_defaults_v1", true)
+                legacyDefaultsKeys.forEach { remove(it) }
             }
         }
         if (migrateDnsDefault) {

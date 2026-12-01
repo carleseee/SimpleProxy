@@ -131,7 +131,7 @@ fun SecurityScreen(
                         )
                     }
                     Text(
-                        text = strings.killSwitchHint,
+                        text = strings.alwaysOnBlockHint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

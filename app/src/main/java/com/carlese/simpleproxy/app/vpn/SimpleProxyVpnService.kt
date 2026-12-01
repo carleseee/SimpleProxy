@@ -360,8 +360,7 @@ class SimpleProxyVpnService : VpnService() {
                 username = if (useDirectSocks5) profile.username else "",
                 password = if (useDirectSocks5) profile.password else "",
                 udpOverrideAddress = if (useDirectSocks5) socks5Probe.udpOverrideAddress else null,
-                mtu = mtu,
-                ipv6Enabled = false
+                mtu = mtu
             )
             val configFile = File(filesDir, "hev_tunnel.yml")
             configFile.writeText(configText)
@@ -930,8 +929,7 @@ class SimpleProxyVpnService : VpnService() {
         username: String,
         password: String,
         udpOverrideAddress: String? = null,
-        mtu: Int = 1500,
-        ipv6Enabled: Boolean = true
+        mtu: Int = 1500
     ): String {
         val sb = StringBuilder()
         sb.appendLine("tunnel:")
@@ -939,9 +937,6 @@ class SimpleProxyVpnService : VpnService() {
         sb.appendLine("  mtu: $mtu")
         sb.appendLine("  multi-queue: false")
         sb.appendLine("  ipv4: 198.18.0.1")
-        if (ipv6Enabled) {
-            sb.appendLine("  ipv6: 'fc00::1'")
-        }
         sb.appendLine("socks5:")
         sb.appendLine("  port: $port")
         sb.appendLine("  address: '${yamlEscape(address)}'")
