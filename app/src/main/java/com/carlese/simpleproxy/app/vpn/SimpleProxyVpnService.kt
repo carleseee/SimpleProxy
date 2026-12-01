@@ -74,10 +74,16 @@ class SimpleProxyVpnService : VpnService() {
     private var currentProfile: ProxyProfile? = null
     private var connectedSinceMillis: Long? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        // The in-app event log is gone; remove the old diagnostic file.
+        runCatching { File(filesDir, "vpn-events.log").delete() }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                VpnEventLog.log(applicationContext, "stop requested (startId=$startId)")
+                VpnEventLog.log("stop requested (startId=$startId)")
                 operationSeq.incrementAndGet()
                 abortActiveConnectionAttempts()
                 watchdogJob?.cancel()
@@ -95,8 +101,8 @@ class SimpleProxyVpnService : VpnService() {
             }
             ACTION_START, null -> {
                 VpnEventLog.log(
-                    applicationContext,
-                    "start requested profile=${intent?.getStringExtra(EXTRA_PROFILE_ID) ?: "active"} sticky=${intent == null} (startId=$startId)"
+                    "start requested profile=${intent?.getStringExtra(EXTRA_PROFILE_ID) ?: "active"} " +
+                        "sticky=${intent == null} (startId=$startId)"
                 )
                 val settings = SettingsRepository.getInstance(applicationContext).settings.value
                 val requestedId = intent?.getStringExtra(EXTRA_PROFILE_ID)
@@ -126,7 +132,7 @@ class SimpleProxyVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        VpnEventLog.log(applicationContext, "onRevoke")
+        VpnEventLog.log("onRevoke")
         operationSeq.incrementAndGet()
         abortActiveConnectionAttempts()
         watchdogJob?.cancel()
@@ -141,7 +147,7 @@ class SimpleProxyVpnService : VpnService() {
     }
 
     override fun onDestroy() {
-        VpnEventLog.log(applicationContext, "onDestroy")
+        VpnEventLog.log("onDestroy")
         operationSeq.incrementAndGet()
         abortActiveConnectionAttempts()
         unregisterNetworkWatcher()
@@ -213,7 +219,6 @@ class SimpleProxyVpnService : VpnService() {
         }
 
         VpnEventLog.log(
-            applicationContext,
             "profile=${profile.name} ${profile.protocol} ${profile.host}:${profile.port} " +
                 "split=${settings.splitTunnelMode} apps=${selectedTunnelApps.size} " +
                 "dns=${dnsServers.joinToString(",")} ipv6=${if (settings.blockIpv6) "blocked" else "allowed"} quic=${settings.blockQuic}"
@@ -258,16 +263,14 @@ class SimpleProxyVpnService : VpnService() {
             }
             if (operationSeq.get() != seq) return
             val useDirectSocks5 = socks5Probe.supported && !settings.blockQuic
-            VpnEventLog.log(
-                applicationContext,
-                "socks5UdpSupported=${socks5Probe.supported} engine=${if (useDirectSocks5) "direct" else "bridge"}"
+            VpnEventLog.log("socks5UdpSupported=${socks5Probe.supported} engine=${if (useDirectSocks5) "direct" else "bridge"}"
             )
 
             val (socksHost, socksPort) = if (useDirectSocks5) {
                 resolvedProxyHost to profile.port
             } else {
                 LocalSocksBridge.logger = { msg ->
-                    VpnEventLog.log(applicationContext, "bridge: $msg")
+                    VpnEventLog.log("bridge: $msg")
                 }
                 val bridge = LocalSocksBridge(
                     profile = profile,
@@ -275,13 +278,13 @@ class SimpleProxyVpnService : VpnService() {
                 ) { socket ->
                     val protected = protect(socket)
                     if (!protected) {
-                        VpnEventLog.log(applicationContext, "protect failed for bridge socket")
+                        VpnEventLog.log("protect failed for bridge socket")
                     }
                     protected
                 }
                 val port = bridge.start()
                 localBridge = bridge
-                VpnEventLog.log(applicationContext, "bridge started port=$port")
+                VpnEventLog.log("bridge started port=$port")
                 "127.0.0.1" to port
             }
             if (operationSeq.get() != seq) {
@@ -302,14 +305,14 @@ class SimpleProxyVpnService : VpnService() {
             if (!settings.blockIpv6) {
                 builder.allowFamily(OsConstants.AF_INET6)
             }
-            VpnEventLog.log(applicationContext, "builder mtu=$mtu ipv6=${if (settings.blockIpv6) "blocked" else "allowed"}")
+            VpnEventLog.log("builder mtu=$mtu ipv6=${if (settings.blockIpv6) "blocked" else "allowed"}")
 
             dnsServers.forEach { dns ->
                 builder.addDnsServer(dns)
             }
             if (settings.splitTunnelMode == SplitTunnelMode.EXCLUDE) {
                 val selfExcluded = runCatching { builder.addDisallowedApplication(packageName) }.isSuccess
-                VpnEventLog.log(applicationContext, "selfExcluded=$selfExcluded")
+                VpnEventLog.log("selfExcluded=$selfExcluded")
                 settings.excludedApps.forEach { excludedPkg ->
                     if (excludedPkg.isNotBlank() && excludedPkg != packageName) {
                         runCatching { builder.addDisallowedApplication(excludedPkg) }
@@ -347,12 +350,12 @@ class SimpleProxyVpnService : VpnService() {
                 teardownNativeAndTun()
                 return
             }
-            VpnEventLog.log(applicationContext, "tun established")
+            VpnEventLog.log("tun established")
 
             activePhysicalNetwork = preEstablishPhysical
             // Let Android choose the underlying networks.
             runCatching { setUnderlyingNetworks(null) }
-            VpnEventLog.log(applicationContext, "underlying=default net=$preEstablishPhysical")
+            VpnEventLog.log("underlying=default net=$preEstablishPhysical")
 
             val configText = buildHevConfig(
                 address = socksHost,
@@ -371,7 +374,7 @@ class SimpleProxyVpnService : VpnService() {
             }
 
             nativeTunnelStarted = true
-            VpnEventLog.log(applicationContext, "native tunnel start")
+            VpnEventLog.log("native tunnel start")
             TProxyService.TProxyStartService(configFile.absolutePath, pfd.fd)
 
             if (operationSeq.get() != seq) {
@@ -385,7 +388,7 @@ class SimpleProxyVpnService : VpnService() {
             _isConnecting.value = false
             _isRunning.value = true
             watchdogJob?.cancel()
-            VpnEventLog.log(applicationContext, "connected")
+            VpnEventLog.log("connected")
             requestTileRefresh()
             showForegroundNotification(
                 profile = profile,
@@ -414,13 +417,13 @@ class SimpleProxyVpnService : VpnService() {
             }
             _isConnecting.value = false
             _errorMessage.value = t.localizedMessage ?: "VPN startup failed"
-            VpnEventLog.log(applicationContext, "start failed: ${t.javaClass.simpleName}: ${t.message}")
+            VpnEventLog.log("start failed: ${t.javaClass.simpleName}: ${t.message}")
             stopTunnelLocked(expectedSeq = seq)
         }
     }
 
     private fun stopTunnelLocked(expectedSeq: Long? = null) {
-        VpnEventLog.log(applicationContext, "stopTunnelLocked expectedSeq=$expectedSeq seq=${operationSeq.get()}")
+        VpnEventLog.log("stopTunnelLocked expectedSeq=$expectedSeq seq=${operationSeq.get()}")
         watchdogJob?.cancel()
         unregisterNetworkWatcher()
         teardownNativeAndTun()
@@ -450,10 +453,7 @@ class SimpleProxyVpnService : VpnService() {
     }
 
     private fun teardownNativeAndTun(cancelReconnect: Boolean = true) {
-        VpnEventLog.log(
-            applicationContext,
-            "teardown native=$nativeTunnelStarted tun=${tunInterface != null}"
-        )
+        VpnEventLog.log("teardown native=$nativeTunnelStarted tun=${tunInterface != null}")
         if (cancelReconnect) {
             reconnectJob?.cancel()
             reconnectJob = null
@@ -480,10 +480,7 @@ class SimpleProxyVpnService : VpnService() {
         stopper.start()
         // Never block teardown forever on the native library.
         runCatching { stopper.join(800) }
-        VpnEventLog.log(
-            applicationContext,
-            if (stopper.isAlive) "native stop timeout" else "native stop done"
-        )
+        VpnEventLog.log(if (stopper.isAlive) "native stop timeout" else "native stop done")
     }
 
     private fun scheduleConnectWatchdog(seq: Long, language: AppLanguage) {
@@ -491,7 +488,7 @@ class SimpleProxyVpnService : VpnService() {
         watchdogJob = serviceScope.launch {
             delay(30_000)
             if (operationSeq.get() == seq && _isConnecting.value) {
-                VpnEventLog.log(applicationContext, "connect watchdog fired")
+                VpnEventLog.log("connect watchdog fired")
                 _errorMessage.value = stringsFor(language).vpnConnectTimeout
                 if (operationSeq.compareAndSet(seq, seq + 1)) {
                     abortActiveConnectionAttempts()
@@ -523,7 +520,6 @@ class SimpleProxyVpnService : VpnService() {
             if (!isActive || !_isRunning.value) return@launch
 
             VpnEventLog.log(
-                applicationContext,
                 "startup probe ok=${httpsProbe.isSuccess} " +
                     "err=${httpsProbe.exceptionOrNull()?.localizedMessage ?: "-"}"
             )
@@ -537,7 +533,7 @@ class SimpleProxyVpnService : VpnService() {
                 }
                 // Fail open: a tunnel whose proxy is unreachable would silently
                 // blackhole the whole device. Give connectivity back instead.
-                VpnEventLog.log(applicationContext, "startup probe failed, stopping tunnel")
+                VpnEventLog.log("startup probe failed, stopping tunnel")
                 stopTunnelLocked()
                 return@launch
             }
@@ -554,10 +550,7 @@ class SimpleProxyVpnService : VpnService() {
                         targetPort = 853
                     ) { socket -> protect(socket) }
                     if (isActive && _isRunning.value && dotProbe.isFailure) {
-                        VpnEventLog.log(
-                            applicationContext,
-                            "private dns $strictPrivateDns:853 blocked by proxy"
-                        )
+                        VpnEventLog.log("private dns $strictPrivateDns:853 blocked by proxy")
                         _errorMessage.value = if (language == AppLanguage.IT) {
                             "DNS privato Android ($strictPrivateDns:853) bloccato dal proxy. Imposta DNS privato su Automatico o Disattivato, oppure scegli DNS Proxy."
                         } else {
@@ -573,17 +566,14 @@ class SimpleProxyVpnService : VpnService() {
             delay(8_000)
             if (!isActive || !_isRunning.value) return@launch
             val validated = isVpnNetworkValidated(cm)
-            VpnEventLog.log(
-                applicationContext,
-                "vpn network validated=$validated engine=${if (directEngine) "direct" else "bridge"}"
-            )
+            VpnEventLog.log("vpn network validated=$validated engine=${if (directEngine) "direct" else "bridge"}")
             if (!validated) {
                 _errorMessage.value = if (language == AppLanguage.IT) {
                     "Proxy raggiungibile ma il tunnel non inoltra traffico. Disconnesso."
                 } else {
                     "Proxy reachable but the tunnel is not forwarding traffic. Disconnected."
                 }
-                VpnEventLog.log(applicationContext, "tunnel not validated, stopping (fail open)")
+                VpnEventLog.log("tunnel not validated, stopping (fail open)")
                 stopTunnelLocked()
             }
         }
@@ -868,7 +858,7 @@ class SimpleProxyVpnService : VpnService() {
 
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                VpnEventLog.log(applicationContext, "network available $network")
+                VpnEventLog.log("network available $network")
                 val current = activePhysicalNetwork
                 if (current == null) {
                     activePhysicalNetwork = network
@@ -887,7 +877,7 @@ class SimpleProxyVpnService : VpnService() {
             }
 
             override fun onLost(network: Network) {
-                VpnEventLog.log(applicationContext, "network lost $network")
+                VpnEventLog.log("network lost $network")
                 if (network == activePhysicalNetwork) {
                     activePhysicalNetwork = null
                     runCatching { setUnderlyingNetworks(null) }
