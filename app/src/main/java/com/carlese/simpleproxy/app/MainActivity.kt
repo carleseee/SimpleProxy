@@ -32,6 +32,10 @@ import kotlinx.coroutines.launch
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.carlese.simpleproxy.app.data.UpdateCheckScheduler
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.carlese.simpleproxy.app.data.ProxyProfile
 import com.carlese.simpleproxy.app.ui.*
 import com.carlese.simpleproxy.app.ui.theme.SimpleProxyTheme
@@ -67,6 +71,9 @@ class MainActivity : AppCompatActivity() {
             val vmVpnError by vm.vpnError.collectAsStateWithLifecycle()
             val accountState by vm.accountState.collectAsStateWithLifecycle()
             val strings = remember(settings.language) { stringsFor(settings.language) }
+            val lifecycleOwner = LocalLifecycleOwner.current
+            val availableUpdate by AppUpdateManager.availableRelease.collectAsStateWithLifecycle()
+            var askedUpdatePermission by remember { mutableStateOf(false) }
 
             LaunchedEffect(settings.dnsOption, settings.excludedApps.size, settings.themeMode) {
                 runCatching {
@@ -89,13 +96,51 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            LaunchedEffect(settings.autoCheckUpdates) {
+                UpdateCheckScheduler.sync(applicationContext, settings.autoCheckUpdates)
+            }
+
+            // Check on every return to the foreground, not only on cold start. The
+            // manager itself throttles to one network call every 6 hours.
             LaunchedEffect(settings.autoCheckUpdates, strings.updateAvailableTitle) {
-                if (settings.autoCheckUpdates) {
+                if (!settings.autoCheckUpdates) return@LaunchedEffect
+                lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                     AppUpdateManager.checkAndNotifyIfAvailable(
                         context = applicationContext,
                         title = strings.updateAvailableTitle,
                         channelName = strings.updateNotificationChannel,
                     )
+                }
+            }
+
+            val updatePermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                if (granted) {
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        AppUpdateManager.checkAndNotifyIfAvailable(
+                            context = applicationContext,
+                            title = strings.updateAvailableTitle,
+                            channelName = strings.updateNotificationChannel,
+                            force = true
+                        )
+                    }
+                }
+            }
+
+            LaunchedEffect(availableUpdate, settings.autoCheckUpdates) {
+                if (
+                    availableUpdate != null &&
+                    settings.autoCheckUpdates &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    !askedUpdatePermission &&
+                    ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    askedUpdatePermission = true
+                    updatePermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             }
             var showEditor by remember { mutableStateOf(false) }

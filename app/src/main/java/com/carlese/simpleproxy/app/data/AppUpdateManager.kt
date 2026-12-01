@@ -65,6 +65,7 @@ object AppUpdateManager {
     private const val KEY_AUTO_DELETE_APK = "auto_delete_apk_after_process"
     private const val KEY_PENDING_CLEANUP_PATH = "pending_cleanup_apk_path"
     private const val KEY_LAST_AUTO_CHECK_MS = "last_auto_check_ms"
+    private const val KEY_AVAILABLE_RELEASE = "available_release_json"
     private const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
     private const val CHANNEL_UPDATES_ID = "simple_proxy_updates"
     private const val NOTIF_UPDATE_ID = 4102
@@ -202,17 +203,70 @@ object AppUpdateManager {
         title: String,
         channelName: String,
         force: Boolean = false
-    ) = withContext(Dispatchers.IO) {
+    ): UpdateCheckResult = withContext(Dispatchers.IO) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val lastCheck = prefs.getLong(KEY_LAST_AUTO_CHECK_MS, 0L)
-        if (!force && now - lastCheck < AUTO_CHECK_INTERVAL_MS) return@withContext
-        prefs.edit { putLong(KEY_LAST_AUTO_CHECK_MS, now) }
+        if (!force && now - lastCheck < AUTO_CHECK_INTERVAL_MS) {
+            // The result of the previous check may have been found in another process
+            // (WorkManager) or before a restart: restore it instead of losing it.
+            val cached = restoreAvailableRelease(context)
+            _availableRelease.value = cached
+            return@withContext cached?.let { UpdateCheckResult.Available(it) }
+                ?: UpdateCheckResult.UpToDate
+        }
 
         val result = fetchLatestRelease(getInstalledVersionName(context))
-        if (result is UpdateCheckResult.Available) {
-            postUpdateNotification(context, result.release, title, channelName)
+        when (result) {
+            is UpdateCheckResult.Available -> {
+                postUpdateNotification(context, result.release, title, channelName)
+                storeAvailableRelease(context, result.release)
+                // Mark the check as done only after a successful network response, so a
+                // temporary DNS/offline failure does not suppress retries for 6 hours.
+                prefs.edit { putLong(KEY_LAST_AUTO_CHECK_MS, now) }
+            }
+            is UpdateCheckResult.UpToDate -> {
+                clearAvailableRelease(context)
+                prefs.edit { putLong(KEY_LAST_AUTO_CHECK_MS, now) }
+            }
+            is UpdateCheckResult.Error -> Unit
         }
+        result
+    }
+
+    private fun storeAvailableRelease(context: Context, release: ReleaseInfo) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val json = JSONObject().apply {
+            put("versionName", release.versionName)
+            put("apkUrl", release.apkUrl ?: JSONObject.NULL)
+            put("htmlUrl", release.htmlUrl)
+            put("releaseNotes", release.releaseNotes)
+            put("assetSizeBytes", release.assetSizeBytes)
+        }.toString()
+        prefs.edit { putString(KEY_AVAILABLE_RELEASE, json) }
+    }
+
+    private fun clearAvailableRelease(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit { remove(KEY_AVAILABLE_RELEASE) }
+    }
+
+    private fun restoreAvailableRelease(context: Context): ReleaseInfo? {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_AVAILABLE_RELEASE, null) ?: return null
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        val version = json.optString("versionName").takeIf { it.isNotBlank() } ?: return null
+        if (compareSemver(version, getInstalledVersionName(context)) <= 0) {
+            clearAvailableRelease(context)
+            return null
+        }
+        return ReleaseInfo(
+            versionName = version,
+            apkUrl = json.optString("apkUrl").takeIf { it.isNotBlank() && it != "null" },
+            htmlUrl = json.optString("htmlUrl").ifBlank { RELEASES_FALLBACK_URL },
+            releaseNotes = json.optString("releaseNotes"),
+            assetSizeBytes = json.optLong("assetSizeBytes", 0L)
+        )
     }
 
     private fun postUpdateNotification(
@@ -220,14 +274,14 @@ object AppUpdateManager {
         release: ReleaseInfo,
         title: String,
         channelName: String
-    ) {
+    ): Boolean {
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            return
+            return false
         }
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         val channel = NotificationChannel(
             CHANNEL_UPDATES_ID,
             channelName,
@@ -252,6 +306,7 @@ object AppUpdateManager {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         manager.notify(NOTIF_UPDATE_ID, notification)
+        return true
     }
 
     private fun openTrustedConnection(initialUrl: String): HttpURLConnection {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.7
+
+- Update checks now run periodically in the background, even while the app stays open for days.
+- Automatic checks are rescheduled when the setting changes and still respect the 6-hour throttle.
+- The last successful check is stored only after a completed network response, so temporary offline or DNS errors no longer suppress retries for six hours.
+- An update found by the background worker is cached and restored when the app returns to the foreground.
+- On Android 13+, the app asks for notification permission when an update is available, so the update notice can be shown.
+
 ## 1.0.6
 
 - Complete translations for all 9 supported languages: Italian, English, French, German, Spanish, Russian, Chinese, Japanese and Polish.
