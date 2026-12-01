@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.6
+
+- Complete translations for all 9 supported languages: Italian, English, French, German, Spanish, Russian, Chinese, Japanese and Polish.
+- Removed the legacy diagnostic log file; the app now logs only to Logcat.
+- Internal cleanup: removed dead IPv6 configuration code and unused strings.
+
 ## 1.0.5
 
 - Fixed the Security subtitle: replaced the "Kill switch" reference with "Always-on VPN", matching the feature actually shown in the screen.
