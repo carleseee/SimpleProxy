@@ -29,12 +29,6 @@ jobs:
           if [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
             printf '%s' "$GOOGLE_SERVICES_JSON_B64" | tr -d '\n\r ' | base64 -d > app/google-services.json
           fi
-      - name: Generate debug keystore
-        run: |
-          keytool -genkeypair -v -keystore debug.keystore -storepass android \
-            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
-            -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-
       - name: Make Gradle Wrapper Executable
         run: chmod +x gradlew
 
