@@ -21,6 +21,15 @@ app/google-services.json
 *.jks
 *.keystore
 keystore.properties
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+serviceAccount*.json
+
+# Local agent notes
+AGENTS.md
 
 # OS & Misc
 .DS_Store
