@@ -303,7 +303,7 @@ private fun VpnPowerButton(
                 } else {
                     Icon(
                         imageVector = if (isRunning) Icons.Rounded.Stop else Icons.Rounded.PowerSettingsNew,
-                        contentDescription = if (isRunning) "Stop" else "Start",
+                        contentDescription = if (isRunning) strings.stopVpn else strings.startVpn,
                         modifier = Modifier.size(42.dp)
                     )
                 }

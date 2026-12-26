@@ -74,7 +74,7 @@
 
 ### Prerequisites
 - **Android Studio**: version compatible with Android Gradle Plugin 9.5.3
-- **JDK**: Java 17
+- **JDK**: Oracle JDK 27 (selected automatically by Gradle via `gradle/gradle-daemon-jvm.properties`)
 - **Android SDK**: `compileSdk = 37`, `minSdk = 26` (Android 8.0+)
 
 ### Building from Command Line
