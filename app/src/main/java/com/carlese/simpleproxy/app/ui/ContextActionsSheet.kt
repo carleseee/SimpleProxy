@@ -19,14 +19,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.carlese.simpleproxy.app.ui.theme.tvFocusRing
+import kotlinx.coroutines.delay
 
 data class ContextAction(
     val icon: ImageVector,
@@ -47,6 +52,18 @@ fun ContextActionsSheet(
     actions: List<ContextAction>,
     onDismiss: () -> Unit
 ) {
+    val firstActionFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(actions) {
+        // On Android TV the sheet would otherwise focus its drag handle; move
+        // the initial focus straight to the first action (Edit / Delete).
+        delay(200)
+        repeat(30) {
+            if (runCatching { firstActionFocusRequester.requestFocus() }.isSuccess) {
+                return@LaunchedEffect
+            }
+            delay(16)
+        }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -87,14 +104,19 @@ fun ContextActionsSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(modifier = Modifier.height(2.dp))
 
-            actions.forEach { action ->
+            actions.forEachIndexed { index, action ->
                 val tint = if (action.destructive) {
                     MaterialTheme.colorScheme.error
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 }
+                val rowModifier = if (index == 0) {
+                    Modifier.focusRequester(firstActionFocusRequester)
+                } else {
+                    Modifier
+                }
                 Row(
-                    modifier = Modifier
+                    modifier = rowModifier
                         .fillMaxWidth()
                         .tvFocusRing(RoundedCornerShape(14.dp))
                         .clip(RoundedCornerShape(14.dp))
