@@ -12,7 +12,7 @@
 - Redesigned Diagnostics dashboard with overall status, latency gauge, proxy/device IP cards and test rows; the connection test is available only while the VPN is connected.
 - Redesigned Security screen with Always-on VPN status card and icon-based protection switches.
 - Redesigned Settings with compact grouped cards, section labels and consistent brand mark.
-- Android TV improvements: instant page switching, faster start-up, essential release build, focus rings, dedicated tab focus and direct D-pad access to favorite/menu actions on profile cards.
+- Android TV improvements: instant page switching, faster start-up, essential release build, focus rings, dedicated tab focus, focus kept on the primary account action (Sign in / Sync) while syncing, and direct D-pad access to favorite/menu actions on profile cards.
 - Connectivity fixes: smarter DNS fallback (DoH/DoT), DNS cache no longer caches temporary failures and preserves 0x20 query casing, stricter SOCKS5 UDP DNS probe validation, immediate profile switch while connected and longer tunnel connect timeout.
 - Accessibility: dynamic favorite/remove-favorite labels in all 9 languages and consistent D-pad focus handling.
 

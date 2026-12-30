@@ -320,8 +320,10 @@ fun OptionsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Button(
-                                        onClick = onSyncNow,
-                                        enabled = !accountState.isSyncing,
+                                        // Keep the button enabled/focusable while syncing on Android TV:
+                                        // disabling it would drop focus back to the rail/home.
+                                        onClick = { if (!accountState.isSyncing) onSyncNow() },
+                                        enabled = true,
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(42.dp)
