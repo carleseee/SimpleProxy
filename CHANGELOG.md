@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.0.0
+
+- Complete Material 3 Expressive redesign with three tabs: Home, Diagnostics and Settings.
+- New floating phone navigation dock and persistent Android TV / tablet navigation rail with deterministic D-pad focus.
+- New Home screen with expressive connection button, active profile chip and redesigned profile cards.
+- Profile actions: swipe right to delete with Undo, swipe left to edit, long-press for the context menu, long-press + drag to reorder and a single favorite/default profile.
+- Favorite flag and manual sort order are persisted locally (Room v2 migration) and synced end-to-end encrypted through Firestore.
+- Redesigned add/edit proxy sheet on phones and full-screen editor on Android TV / large screens with D-pad field traversal, quick URI import and all fields visible without scrolling on TV.
+- New Split Shield launcher icon, monochrome icon, in-app brand mark, notification icon and Android TV banner.
+- Redesigned Diagnostics dashboard with overall status, latency gauge, proxy/device IP cards and test rows; the connection test is available only while the VPN is connected.
+- Redesigned Security screen with Always-on VPN status card and icon-based protection switches.
+- Redesigned Settings with compact grouped cards, section labels and consistent brand mark.
+- Android TV improvements: instant page switching, faster start-up, essential release build, focus rings, dedicated tab focus and direct D-pad access to favorite/menu actions on profile cards.
+- Connectivity fixes: smarter DNS fallback (DoH/DoT), DNS cache no longer caches temporary failures and preserves 0x20 query casing, stricter SOCKS5 UDP DNS probe validation, immediate profile switch while connected and longer tunnel connect timeout.
+- Accessibility: dynamic favorite/remove-favorite labels in all 9 languages and consistent D-pad focus handling.
+
 ## 1.0.7
 
 - Update checks now run periodically in the background, even while the app stays open for days.

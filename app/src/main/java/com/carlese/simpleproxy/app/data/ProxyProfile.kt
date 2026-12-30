@@ -42,7 +42,9 @@ data class ProxyProfile(
     val port: Int = 1080,
     val username: String = "",
     val password: String = "",
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isFavorite: Boolean = false,
+    val sortOrder: Int = 0
 )
 
 object ProxyUriParser {

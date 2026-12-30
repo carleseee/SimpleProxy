@@ -40,7 +40,7 @@ class SimpleProxyTileService : TileService() {
                 val profiles = withContext(Dispatchers.IO) {
                     ProxyDatabase.getInstance(applicationContext).proxyDao().getAllOnce()
                 }
-                val activeProfile = profiles.find { it.id == settings.activeProfileId } ?: profiles.firstOrNull()
+                val activeProfile = profiles.firstOrNull { it.isFavorite } ?: profiles.find { it.id == settings.activeProfileId } ?: profiles.firstOrNull()
                 val strings = stringsFor(settings.language)
                 val tile = qsTile ?: return@collect
 
@@ -79,7 +79,7 @@ class SimpleProxyTileService : TileService() {
             val profiles = withContext(Dispatchers.IO) {
                 ProxyDatabase.getInstance(applicationContext).proxyDao().getAllOnce()
             }
-            val activeProfile = profiles.find { it.id == settings.activeProfileId } ?: profiles.firstOrNull()
+            val activeProfile = profiles.firstOrNull { it.isFavorite } ?: profiles.find { it.id == settings.activeProfileId } ?: profiles.firstOrNull()
             if (activeProfile != null && VpnService.prepare(applicationContext) == null) {
                 SimpleProxyVpnService.start(applicationContext, activeProfile.id)
             } else {

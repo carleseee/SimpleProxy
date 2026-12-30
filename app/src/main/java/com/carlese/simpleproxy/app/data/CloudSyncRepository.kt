@@ -429,7 +429,8 @@ class CloudSyncRepository(
         val remaining = dao.getAllOnce()
         val activeId = settingsRepo.settings.value.activeProfileId
         if (activeId == null || remaining.none { it.id == activeId }) {
-            settingsRepo.update { it.copy(activeProfileId = remaining.firstOrNull()?.id) }
+            val favoriteId = remaining.firstOrNull { it.isFavorite }?.id
+            settingsRepo.update { it.copy(activeProfileId = favoriteId ?: remaining.firstOrNull()?.id) }
         }
     }
 
@@ -453,7 +454,9 @@ class CloudSyncRepository(
             port = port,
             username = json.optString("username", ""),
             password = json.optString("password", ""),
-            updatedAt = updatedAt
+            updatedAt = updatedAt,
+            isFavorite = json.optBoolean("isFavorite", false),
+            sortOrder = json.optInt("sortOrder", 0)
         )
     }.getOrNull()
 
@@ -474,7 +477,9 @@ class CloudSyncRepository(
             port = port,
             username = doc.getString("username") ?: "",
             password = doc.getString("password") ?: "",
-            updatedAt = updatedAt
+            updatedAt = updatedAt,
+            isFavorite = doc.getBoolean("isFavorite") ?: false,
+            sortOrder = (doc.getLong("sortOrder") ?: 0L).toInt()
         )
     }
 
@@ -489,6 +494,8 @@ class CloudSyncRepository(
             put("port", p.port)
             put("username", p.username)
             put("password", p.password)
+            put("isFavorite", p.isFavorite)
+            put("sortOrder", p.sortOrder)
         }.toString()
         val enc = crypto.encryptString(json, dek, "proxy:$uid:${p.id}")
         return mapOf(

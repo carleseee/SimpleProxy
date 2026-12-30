@@ -42,17 +42,77 @@ class SimpleProxyViewModel(application: Application) : AndroidViewModel(applicat
 
     fun selectProfile(id: String) {
         settingsRepo.update { it.copy(activeProfileId = id) }
+        // While the tunnel is active, tapping another profile switches to it immediately.
+        if ((isVpnRunning.value || isVpnConnecting.value) &&
+            connectedProfileId.value != null &&
+            connectedProfileId.value != id
+        ) {
+            SimpleProxyVpnService.start(getApplication(), id)
+        }
+    }
+
+    init {
+        // The favorite profile is the default one: on a fresh app start make it
+        // the active profile so the connection button targets it.
+        viewModelScope.launch {
+            val all = dao.getAllOnce()
+            val favorite = all.firstOrNull { it.isFavorite }
+            val currentActive = settingsRepo.settings.value.activeProfileId
+            if (favorite != null && currentActive != favorite.id) {
+                settingsRepo.update { it.copy(activeProfileId = favorite.id) }
+            } else if (currentActive == null && all.isNotEmpty()) {
+                settingsRepo.update { it.copy(activeProfileId = all.first().id) }
+            }
+        }
     }
 
     fun saveProfile(profile: ProxyProfile) {
         viewModelScope.launch {
-            val stamped = profile.copy(updatedAt = System.currentTimeMillis())
+            val existing = dao.getAllOnce()
+            val current = existing.find { it.id == profile.id }
+            val nextOrder = current?.sortOrder ?: ((existing.maxOfOrNull { it.sortOrder } ?: -1) + 1)
+            val stamped = profile.copy(
+                updatedAt = System.currentTimeMillis(),
+                isFavorite = current?.isFavorite == true,
+                sortOrder = nextOrder
+            )
             dao.upsert(stamped)
             cloudSync.pushProfile(stamped)
             if (settings.value.activeProfileId == null) {
                 settingsRepo.update { it.copy(activeProfileId = stamped.id) }
             } else if ((isVpnRunning.value || isVpnConnecting.value) && connectedProfileId.value == stamped.id) {
                 SimpleProxyVpnService.start(getApplication(), stamped.id)
+            }
+        }
+    }
+
+    fun reorderProfiles(ordered: List<ProxyProfile>) {
+        if (ordered.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            ordered.forEachIndexed { index, profile ->
+                val updated = profile.copy(sortOrder = index, updatedAt = now)
+                dao.upsert(updated)
+                cloudSync.pushProfile(updated)
+            }
+        }
+    }
+
+    fun toggleFavorite(profile: ProxyProfile) {
+        viewModelScope.launch {
+            val makeFavorite = !profile.isFavorite
+            val now = System.currentTimeMillis()
+            val all = dao.getAllOnce()
+            all.forEach { item ->
+                val shouldBeFavorite = makeFavorite && item.id == profile.id
+                if (item.isFavorite != shouldBeFavorite) {
+                    val updated = item.copy(isFavorite = shouldBeFavorite, updatedAt = now)
+                    dao.upsert(updated)
+                    cloudSync.pushProfile(updated)
+                }
+            }
+            if (makeFavorite) {
+                settingsRepo.update { it.copy(activeProfileId = profile.id) }
             }
         }
     }
@@ -65,8 +125,32 @@ class SimpleProxyViewModel(application: Application) : AndroidViewModel(applicat
                 SimpleProxyVpnService.stop(getApplication())
             }
             if (settings.value.activeProfileId == id) {
-                val remaining = dao.getAllOnce().firstOrNull { it.id != id }?.id
-                settingsRepo.update { it.copy(activeProfileId = remaining) }
+                val remaining = dao.getAllOnce().filter { it.id != id }
+                val nextActive = remaining.firstOrNull { it.isFavorite }?.id ?: remaining.firstOrNull()?.id
+                settingsRepo.update { it.copy(activeProfileId = nextActive) }
+            }
+        }
+    }
+
+    /** Re-inserts a profile removed from the UI after an Undo tap. */
+    fun restoreProfile(profile: ProxyProfile, makeActive: Boolean) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            if (profile.isFavorite) {
+                // A single favorite is allowed: drop the flag from whoever took it.
+                dao.getAllOnce()
+                    .filter { it.isFavorite && it.id != profile.id }
+                    .forEach { other ->
+                        val cleared = other.copy(isFavorite = false, updatedAt = now)
+                        dao.upsert(cleared)
+                        cloudSync.pushProfile(cleared)
+                    }
+            }
+            val restored = profile.copy(updatedAt = now)
+            dao.upsert(restored)
+            cloudSync.pushProfile(restored)
+            if (makeActive || restored.isFavorite) {
+                settingsRepo.update { it.copy(activeProfileId = restored.id) }
             }
         }
     }

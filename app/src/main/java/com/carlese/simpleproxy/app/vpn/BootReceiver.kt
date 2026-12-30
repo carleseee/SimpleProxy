@@ -5,7 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import com.carlese.simpleproxy.app.data.AppUpdateManager
+import com.carlese.simpleproxy.app.data.ProxyDatabase
 import com.carlese.simpleproxy.app.data.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -19,12 +23,21 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         val settings = SettingsRepository.getInstance(context).settings.value
-        val activeId = settings.activeProfileId
-        if (!settings.autoStart || activeId.isNullOrBlank()) return
+        if (!settings.autoStart) return
 
-        // Avvia solo se il permesso VPN di sistema era già stato concesso dall'utente
-        if (VpnService.prepare(context) == null) {
-            SimpleProxyVpnService.start(context, activeId)
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val profiles = ProxyDatabase.getInstance(context).proxyDao().getAllOnce()
+                val favorite = profiles.firstOrNull { it.isFavorite }
+                val targetId = favorite?.id ?: settings.activeProfileId ?: profiles.firstOrNull()?.id
+                // Avvia solo se il permesso VPN di sistema era già stato concesso dall'utente
+                if (!targetId.isNullOrBlank() && VpnService.prepare(context) == null) {
+                    SimpleProxyVpnService.start(context, targetId)
+                }
+            } finally {
+                pending.finish()
+            }
         }
     }
 }

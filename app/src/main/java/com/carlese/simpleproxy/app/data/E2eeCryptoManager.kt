@@ -7,6 +7,7 @@ import androidx.core.content.edit
 import java.security.KeyStore
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -67,6 +68,13 @@ class E2eeCryptoManager(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    // Decrypted DEKs are kept in memory so repeated sync/listener passes do not
+    // hit the Android Keystore each time (same pattern as Simple List's ObjectKeyStore).
+    private val dekMemory = ConcurrentHashMap<String, SecretKey>()
+
+    @Volatile
+    private var keystoreKeyCache: SecretKey? = null
+
     fun encryptString(plaintext: String, dek: SecretKey, aadContext: String): String =
         E2eeCipher.encryptString(plaintext, dek, aadContext)
 
@@ -74,6 +82,7 @@ class E2eeCryptoManager(context: Context) {
         E2eeCipher.decryptString(payload, dek, aadContext)
 
     fun sealDekLocally(uid: String, vaultId: String, dek: SecretKey) {
+        dekMemory[uid] = dek
         runCatching {
             val keystoreKey = getOrCreateKeystoreKey()
             val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
@@ -91,6 +100,7 @@ class E2eeCryptoManager(context: Context) {
     }
 
     fun loadAnySealedDek(uid: String): SecretKey? {
+        dekMemory[uid]?.let { return it }
         val savedVaultId = prefs.getString("vault_id_$uid", null) ?: return null
         val stored = prefs.getString("sealed_dek_$uid", null) ?: return null
         return runCatching {
@@ -106,12 +116,16 @@ class E2eeCryptoManager(context: Context) {
             val rawDek = cipher.doFinal(sealed)
             SecretKeySpec(rawDek, "AES")
         }.getOrElse {
+            keystoreKeyCache = null
             clearLocalSeal(uid)
             null
+        }.also { loaded ->
+            if (loaded != null) dekMemory[uid] = loaded
         }
     }
 
     fun clearLocalSeal(uid: String) {
+        dekMemory.remove(uid)
         prefs.edit {
             remove("vault_id_$uid")
             remove("sealed_dek_$uid")
@@ -119,9 +133,14 @@ class E2eeCryptoManager(context: Context) {
     }
 
     private fun getOrCreateKeystoreKey(): SecretKey {
+        keystoreKeyCache?.let { return it }
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
-        if (existing != null) return existing
+        val existing = runCatching { ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey }.getOrNull()
+        if (existing != null) {
+            keystoreKeyCache = existing
+            return existing
+        }
+        runCatching { ks.deleteEntry(KEYSTORE_ALIAS) }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         val spec = KeyGenParameterSpec.Builder(
             KEYSTORE_ALIAS,
@@ -132,7 +151,7 @@ class E2eeCryptoManager(context: Context) {
             .setKeySize(256)
             .build()
         generator.init(spec)
-        return generator.generateKey()
+        return generator.generateKey().also { keystoreKeyCache = it }
     }
 
     companion object {

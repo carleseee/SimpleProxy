@@ -100,6 +100,7 @@ class LocalSocksBridge(
         activeClients.add(client)
         var upstream: Socket? = null
         var targetLabel: String? = null
+        var replied = false
         try {
             client.tcpNoDelay = true
             client.soTimeout = 30_000
@@ -171,6 +172,7 @@ class LocalSocksBridge(
             // 4. Reply SOCKS5 success
             cOut.write(byteArrayOf(0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
             cOut.flush()
+            replied = true
 
             // 5. Bidirectional relay with clean half-close
             val uIn = upstream.getInputStream()
@@ -190,10 +192,16 @@ class LocalSocksBridge(
                 up.join()
                 down.join()
             }
+        } catch (c: CancellationException) {
+            throw c
         } catch (t: Throwable) {
             logger?.invoke("tcp ${targetLabel ?: "?"} failed: ${t.javaClass.simpleName}: ${t.message}")
-            runCatching {
-                client.getOutputStream().write(byteArrayOf(0x05, 0x04, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
+            // Only send a SOCKS5 failure reply while the handshake is still pending:
+            // after a success reply the stream is already a raw tunnel.
+            if (!replied) {
+                runCatching {
+                    client.getOutputStream().write(byteArrayOf(0x05, 0x04, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
+                }
             }
         } finally {
             activeClients.remove(client)
@@ -329,7 +337,7 @@ class LocalSocksBridge(
         }
         val questionEnd = offset + 4
         if (questionEnd > query.size) return null
-        return DnsQuestionKey(query.copyOfRange(12, questionEnd))
+        return DnsQuestionKey(VpnDnsPolicy.normalizeQuestion(query.copyOfRange(12, questionEnd)))
     }
 
     private fun getCachedDnsResponse(query: ByteArray): ByteArray? {
@@ -343,11 +351,17 @@ class LocalSocksBridge(
         resp[0] = query[0]
         resp[1] = query[1]
         entry.responseBody.copyInto(resp, 2)
+        // Keep the exact question casing of this query: clients using 0x20
+        // encoding reject a cached answer whose question differs in case.
+        val questionEnd = VpnDnsPolicy.questionEndOffset(query)
+        if (questionEnd in 13..resp.size) {
+            query.copyInto(resp, 12, 12, questionEnd)
+        }
         return resp
     }
 
     private fun putCachedDnsResponse(query: ByteArray, response: ByteArray) {
-        if (response.size <= 2) return
+        if (!VpnDnsPolicy.isCacheableDnsResponse(response)) return
         val key = extractQuestionKey(query) ?: return
         val body = response.copyOfRange(2, response.size)
         val ttlMs = 60_000L
@@ -419,15 +433,16 @@ class LocalSocksBridge(
         val cached = getCachedDnsResponse(dnsQuery)
         if (cached != null) return cached
 
-        val isKnownDoh = dstHost in KNOWN_DOH_IPS
-        if (isKnownDoh || preferDohForDns.get()) {
-            val dohCandidates = when (dstHost) {
-                "1.1.1.1", "1.0.0.1" -> listOf("cloudflare-dns.com", "1.1.1.1")
-                "8.8.8.8", "8.8.4.4" -> listOf("dns.google", "8.8.8.8")
-                "94.140.14.14", "94.140.15.15" -> listOf("dns.adguard-dns.com", "94.140.14.14")
-                else -> if (preferDohForDns.get()) listOf("cloudflare-dns.com") else emptyList()
-            }
-            for (dohTarget in dohCandidates) {
+        val serverIp = dstHost.trim()
+        val dohHosts = VpnDnsPolicy.dohHostsFor(serverIp)
+        val triedDohHosts = ArrayList<String>(dohHosts.size + 1)
+
+        // 1) Resolver noti (Cloudflare/Google/AdGuard/Quad9/OpenDNS): DoH via proxy.
+        //    Se fallisce una volta, le query successive vanno subito su DNS-over-TCP
+        //    invece di ripetere timeouts a ogni risoluzione.
+        if (dohHosts.isNotEmpty() && preferDohForDns.get()) {
+            for (dohTarget in dohHosts) {
+                triedDohHosts.add(dohTarget)
                 runCatching {
                     val resp = queryDnsOverHttps(dohTarget, dnsQuery)
                     putCachedDnsResponse(dnsQuery, resp)
@@ -436,24 +451,31 @@ class LocalSocksBridge(
                     logger?.invoke("doh $dohTarget failed: ${it.javaClass.simpleName}: ${it.message}")
                 }
             }
+            preferDohForDns.set(false)
         }
 
+        // 2) DNS-over-TCP (porta 53) verso il resolver scelto dall'utente, via proxy.
+        //    Per i resolver custom/unknown questo è il primo tentativo.
         runCatching {
-            val resp = queryDnsOverTcp(dstHost, dnsQuery)
+            val resp = queryDnsOverTcp(serverIp, dnsQuery)
             putCachedDnsResponse(dnsQuery, resp)
             return resp
         }.onFailure {
-            logger?.invoke("dns tcp $dstHost failed: ${it.javaClass.simpleName}: ${it.message}")
+            logger?.invoke("dns tcp $serverIp failed: ${it.javaClass.simpleName}: ${it.message}")
         }
 
-        runCatching {
-            val resp = queryDnsOverHttps("cloudflare-dns.com", dnsQuery)
-            putCachedDnsResponse(dnsQuery, resp)
-            return resp
-        }.onFailure {
-            logger?.invoke("doh cloudflare-dns.com failed: ${it.javaClass.simpleName}: ${it.message}")
+        // 3) Ultimo fallback: DoH Cloudflare via proxy, se non già provato.
+        for (dohTarget in VpnDnsPolicy.cloudflareFallbackFor(serverIp)) {
+            if (dohTarget in triedDohHosts) continue
+            runCatching {
+                val resp = queryDnsOverHttps(dohTarget, dnsQuery)
+                putCachedDnsResponse(dnsQuery, resp)
+                return resp
+            }.onFailure {
+                logger?.invoke("doh $dohTarget failed: ${it.javaClass.simpleName}: ${it.message}")
+            }
         }
-        logger?.invoke("dns failed for $dstHost")
+        logger?.invoke("dns failed for $serverIp")
         return null
     }
 
@@ -824,12 +846,6 @@ class LocalSocksBridge(
     companion object {
         @Volatile
         var logger: ((String) -> Unit)? = null
-
-        private val KNOWN_DOH_IPS = setOf(
-            "1.1.1.1", "1.0.0.1",
-            "8.8.8.8", "8.8.4.4",
-            "94.140.14.14", "94.140.15.15"
-        )
 
         fun probeProxyPath(
             profile: ProxyProfile,

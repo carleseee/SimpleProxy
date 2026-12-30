@@ -28,23 +28,23 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -85,6 +86,7 @@ import com.carlese.simpleproxy.app.data.AppUpdateManager
 import com.carlese.simpleproxy.app.data.DownloadedApk
 
 import com.carlese.simpleproxy.app.data.UpdateCheckResult
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.carlese.simpleproxy.app.data.AppSettings
 import com.carlese.simpleproxy.app.data.CloudAccountState
@@ -120,6 +122,9 @@ fun OptionsScreen(
     onBack: () -> Unit,
     openUpdatesOnLaunch: Boolean = false,
     onConsumeOpenUpdates: () -> Unit = {},
+    showBackButton: Boolean = true,
+    extraBottomPadding: Dp = 0.dp,
+    focusTrigger: Int = 0,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val canUseAmoled = settings.themeMode != AppThemeMode.LIGHT
@@ -129,7 +134,6 @@ fun OptionsScreen(
     var showUpdateDialog by remember { mutableStateOf(false) }
     var forceUpdateCheck by remember { mutableStateOf(true) }
     var showSecurity by remember { mutableStateOf(false) }
-    var showDiagnostics by remember { mutableStateOf(false) }
 
     LaunchedEffect(openUpdatesOnLaunch) {
         if (openUpdatesOnLaunch) {
@@ -156,26 +160,39 @@ fun OptionsScreen(
         )
         return
     }
-    if (showDiagnostics) {
-        DiagnosticsScreen(
-            settings = settings,
-            strings = strings,
-            onBack = { showDiagnostics = false }
-        )
-        return
+    val topFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(focusTrigger) {
+        if (focusTrigger <= 0) return@LaunchedEffect
+        // Focus as soon as the destination page is attached, retrying frame by frame.
+        repeat(30) {
+            if (runCatching { topFocusRequester.requestFocus() }.isSuccess) {
+                return@LaunchedEffect
+            }
+            delay(16)
+        }
     }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(strings.options, fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.tvFocusRing(CircleShape),
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.cancel)
+                        SimpleProxyBrandMark(size = 30.dp, shape = RoundedCornerShape(10.dp))
+                        Text(strings.settingsTab, fontWeight = FontWeight.Bold)
+                    }
+                },
+                navigationIcon = {
+                    if (showBackButton) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.tvFocusRing(CircleShape),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = strings.cancel)
+                        }
                     }
                 }
             )
@@ -193,35 +210,30 @@ fun OptionsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    top = 8.dp,
+                    end = 16.dp,
+                    bottom = 16.dp + extraBottomPadding
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Account Google
                 item(key = "account", contentType = "account_card") {
-                    OutlinedCard(
-                        shape = RoundedCornerShape(20.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        colors = CardDefaults.outlinedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SettingsSectionLabel(strings.googleAccount)
+                        OutlinedCard(
+                            shape = RoundedCornerShape(24.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            colors = CardDefaults.outlinedCardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(strings.googleAccount, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Icon(
-                                    Icons.Rounded.Cloud,
-                                    contentDescription = null,
-                                    tint = if (accountState.uid != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
                             if (accountState.uid != null) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -313,6 +325,7 @@ fun OptionsScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(42.dp)
+                                            .focusRequester(topFocusRequester)
                                             .tvFocusRing(CircleShape),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                                     ) {
@@ -353,7 +366,9 @@ fun OptionsScreen(
                                 Button(
                                     onClick = onSignInGoogle,
                                     enabled = !accountState.isSigningIn,
-                                    modifier = Modifier.tvFocusRing(CircleShape)
+                                    modifier = Modifier
+                                        .focusRequester(topFocusRequester)
+                                        .tvFocusRing(CircleShape)
                                 ) {
                                     if (accountState.isSigningIn) {
                                         LoadingIndicator(
@@ -366,30 +381,31 @@ fun OptionsScreen(
                                 }
                             }
                         }
+                        }
                     }
                 }
 
                 // Lingua (Menu a tendina alfabetico)
                 item(key = "language", contentType = "dropdown_section") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(strings.language, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        SettingsSectionLabel(strings.language)
                         var langMenuExpanded by remember { mutableStateOf(false) }
                         val langItems = remember(settings.language) { languageDropdownItems(settings.language) }
                         val currentLangLabel = langItems.firstOrNull { (lang, _) -> lang == settings.language }?.second ?: "Italiano"
 
                         Surface(
                             onClick = { langMenuExpanded = !langMenuExpanded },
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(22.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .tvFocusRing(RoundedCornerShape(16.dp))
+                                .tvFocusRing(RoundedCornerShape(22.dp))
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -420,8 +436,8 @@ fun OptionsScreen(
                             exit = fadeOut() + shrinkVertically()
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shape = RoundedCornerShape(22.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -492,7 +508,7 @@ fun OptionsScreen(
                 // Tema + Nero puro AMOLED + Colore tema
                 item(key = "theme", contentType = "theme_section") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(strings.theme, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        SettingsSectionLabel(strings.theme)
                         val themeOptions = remember(strings) {
                             listOf(
                                 AppThemeMode.SYSTEM to strings.themeSystem,
@@ -515,21 +531,23 @@ fun OptionsScreen(
                         }
 
                         OutlinedCard(
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(22.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             colors = CardDefaults.outlinedCardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                             ),
-                            modifier = Modifier.alpha(if (canUseAmoled) 1f else 0.45f)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .alpha(if (canUseAmoled) 1f else 0.45f)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .tvFocusRing(RoundedCornerShape(16.dp))
+                                    .tvFocusRing(RoundedCornerShape(22.dp))
                                     .clickable(enabled = canUseAmoled) {
                                         onUpdateSettings { it.copy(amoledPureBlack = !it.amoledPureBlack) }
                                     }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -543,17 +561,18 @@ fun OptionsScreen(
                         }
 
                         OutlinedCard(
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(22.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             colors = CardDefaults.outlinedCardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            )
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(strings.themeColor, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(strings.themeColor, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
@@ -592,13 +611,14 @@ fun OptionsScreen(
                 // Comportamento
                 item(key = "behavior", contentType = "behavior_card") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(strings.behavior, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        SettingsSectionLabel(strings.behavior)
                         OutlinedCard(
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(24.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             colors = CardDefaults.outlinedCardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            )
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Column {
                                 SwitchRow(
@@ -632,50 +652,14 @@ fun OptionsScreen(
                 // Sicurezza
                 item(key = "security", contentType = "action_card") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = strings.securityTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        OutlinedCard(
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            colors = CardDefaults.outlinedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        SettingsSectionLabel(strings.securityTitle)
+                        SettingsGroupCard {
+                            SettingsActionRow(
+                                icon = Icons.Rounded.Shield,
+                                title = strings.securityTitle,
+                                subtitle = strings.securitySubtitle,
+                                onClick = { showSecurity = true }
                             )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .tvFocusRing(RoundedCornerShape(16.dp))
-                                    .clickable { showSecurity = true }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Shield,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = strings.securityTitle,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = strings.securitySubtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
                         }
                     }
                 }
@@ -683,7 +667,7 @@ fun OptionsScreen(
                 // DNS (Menu a tendina con Quad9, OpenDNS e IP personalizzato)
                 item(key = "dns", contentType = "dropdown_section") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(strings.dnsTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        SettingsSectionLabel(strings.dnsTitle)
                         var dnsMenuExpanded by remember { mutableStateOf(false) }
                         val dnsItems = remember(strings) {
                             listOf(
@@ -701,17 +685,17 @@ fun OptionsScreen(
 
                         Surface(
                             onClick = { dnsMenuExpanded = !dnsMenuExpanded },
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(22.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .tvFocusRing(RoundedCornerShape(16.dp))
+                                .tvFocusRing(RoundedCornerShape(22.dp))
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -746,8 +730,8 @@ fun OptionsScreen(
                             exit = fadeOut() + shrinkVertically()
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                shape = RoundedCornerShape(22.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -834,108 +818,21 @@ fun OptionsScreen(
                 // Split Tunneling (App Exclusion)
                 item(key = "split_tunnel", contentType = "action_card") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = strings.splitTunnelTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        OutlinedCard(
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            colors = CardDefaults.outlinedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .tvFocusRing(RoundedCornerShape(16.dp))
-                                    .clickable { showAppExclusionDialog = true }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Apps,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = strings.splitTunnelTitle,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    val isExclude = settings.splitTunnelMode == SplitTunnelMode.EXCLUDE
-                                    val count = settings.excludedApps.size
-                                    val splitSubtitle = when {
-                                        count == 0 -> if (isExclude) strings.splitTunnelNoneExclude else strings.splitTunnelNoneInclude
-                                        isExclude -> if (count == 1) "1 " + strings.splitTunnelExcludedOne else count.toString() + " " + strings.splitTunnelExcludedSuffix
-                                        else -> if (count == 1) "1 " + strings.splitTunnelIncludedOne else count.toString() + " " + strings.splitTunnelIncludedSuffix
-                                    }
-                                    Text(
-                                        text = splitSubtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                        SettingsSectionLabel(strings.splitTunnelTitle)
+                        val isExclude = settings.splitTunnelMode == SplitTunnelMode.EXCLUDE
+                        val count = settings.excludedApps.size
+                        val splitSubtitle = when {
+                            count == 0 -> if (isExclude) strings.splitTunnelNoneExclude else strings.splitTunnelNoneInclude
+                            isExclude -> if (count == 1) "1 " + strings.splitTunnelExcludedOne else count.toString() + " " + strings.splitTunnelExcludedSuffix
+                            else -> if (count == 1) "1 " + strings.splitTunnelIncludedOne else count.toString() + " " + strings.splitTunnelIncludedSuffix
                         }
-                    }
-                }
-
-                // Diagnostica
-                item(key = "diagnostics", contentType = "action_card") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = strings.diagnosticsTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        OutlinedCard(
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            colors = CardDefaults.outlinedCardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        SettingsGroupCard {
+                            SettingsActionRow(
+                                icon = Icons.Rounded.Apps,
+                                title = strings.splitTunnelTitle,
+                                subtitle = splitSubtitle,
+                                onClick = { showAppExclusionDialog = true }
                             )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .tvFocusRing(RoundedCornerShape(16.dp))
-                                    .clickable { showDiagnostics = true }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.NetworkCheck,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = strings.diagnosticsTitle,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = strings.diagnosticsSubtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
                         }
                     }
                 }
@@ -943,21 +840,18 @@ fun OptionsScreen(
                 // Supporta il progetto (Ko-fi con QR Code e link cliccabile)
                 item(key = "support", contentType = "support_card") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = strings.supportProjectTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        SettingsSectionLabel(strings.supportProjectTitle)
                         OutlinedCard(
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(24.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             colors = CardDefaults.outlinedCardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            )
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1002,21 +896,18 @@ fun OptionsScreen(
                 // Segnala un bug (Email precompilata senza dati sensibili + QR su TV)
                 item(key = "bug_report", contentType = "support_card") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = strings.bugReportTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        SettingsSectionLabel(strings.bugReportTitle)
                         OutlinedCard(
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(24.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             colors = CardDefaults.outlinedCardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            )
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1069,27 +960,25 @@ fun OptionsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = strings.updatesTitle,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            SettingsSectionLabel(strings.updatesTitle)
                             Text(
                                 text = "v$installedVersion",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(end = 6.dp)
                             )
                         }
                         OutlinedCard(
-                            shape = RoundedCornerShape(20.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(24.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             colors = CardDefaults.outlinedCardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            )
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -2594,13 +2483,18 @@ private fun SwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .tvFocusRing(RoundedCornerShape(12.dp))
+            .tvFocusRing(RoundedCornerShape(14.dp))
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
         Switch(checked = checked, onCheckedChange = null)
     }
 }

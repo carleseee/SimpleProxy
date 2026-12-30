@@ -764,7 +764,9 @@ class SimpleProxyVpnService : VpnService() {
                     tOut.write(auth)
                     tOut.flush()
                     val authReply = readExactBytes(tIn, 2)
-                    if (authReply[1] != 0x00.toByte()) return Socks5UdpProbeResult(false, null)
+                    if (authReply[0] != 0x01.toByte() || authReply[1] != 0x00.toByte()) {
+                        return Socks5UdpProbeResult(false, null)
+                    }
                 }
                 else -> return Socks5UdpProbeResult(false, null)
             }
@@ -822,7 +824,10 @@ class SimpleProxyVpnService : VpnService() {
             val recvBuf = ByteArray(512)
             val recvPacket = DatagramPacket(recvBuf, recvBuf.size)
             udp.receive(recvPacket)
-            val ok = recvPacket.length > 10
+            val ok = VpnDnsPolicy.isValidSocks5UdpDnsReply(
+                recvBuf.copyOf(recvPacket.length),
+                VpnDnsPolicy.PROBE_DNS_TRANSACTION_ID
+            )
             Socks5UdpProbeResult(
                 supported = ok,
                 udpOverrideAddress = if (ok && isWildcardRelay) proxyHost else null
@@ -940,7 +945,7 @@ class SimpleProxyVpnService : VpnService() {
         }
         sb.appendLine("misc:")
         sb.appendLine("  task-stack-size: 81920")
-        sb.appendLine("  connect-timeout: 5000")
+        sb.appendLine("  connect-timeout: 10000")
         sb.appendLine("  read-write-timeout: 60000")
         sb.appendLine("  log-level: warn")
         return sb.toString()

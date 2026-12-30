@@ -68,12 +68,12 @@ fun SimpleProxyTheme(
             onPrimary = accentColor.onPrimaryDark,
             primaryContainer = accentColor.containerDark,
             onPrimaryContainer = accentColor.onContainerDark,
-            background = Color(0xFF0B1120),
-            surface = Color(0xFF111827),
-            surfaceContainerLowest = Color(0xFF0B1120),
-            surfaceContainerLow = Color(0xFF111827),
-            surfaceContainer = Color(0xFF1E293B),
-            surfaceContainerHigh = Color(0xFF273449)
+            background = Color(0xFF0A0A0B),
+            surface = Color(0xFF111111),
+            surfaceContainerLowest = Color(0xFF0A0A0B),
+            surfaceContainerLow = Color(0xFF111111),
+            surfaceContainer = Color(0xFF181818),
+            surfaceContainerHigh = Color(0xFF222224)
         )
         else -> lightColorScheme(
             primary = accentColor.primaryLight,

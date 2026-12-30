@@ -15,9 +15,9 @@
 
 ## 📸 Screenshots
 
-| Home (Connected) | Options | Security | Diagnostics |
+| Home | Settings | Security | Diagnostics |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/home-connected.png" width="200" alt="Home Screen" /> | <img src="docs/screenshots/options-settings.png" width="200" alt="Options Screen" /> | <img src="docs/screenshots/security.png" width="200" alt="Security Screen" /> | <img src="docs/screenshots/diagnostics.png" width="200" alt="Diagnostics Screen" /> |
+| <img src="docs/screenshots/home-connected.png" width="200" alt="Home Screen" /> | <img src="docs/screenshots/options-settings.png" width="200" alt="Settings Screen" /> | <img src="docs/screenshots/security.png" width="200" alt="Security Screen" /> | <img src="docs/screenshots/diagnostics.png" width="200" alt="Diagnostics Screen" /> |
 
 <p align="center">
   <img src="docs/screenshots/split-tunneling.png" width="210" alt="Split Tunneling" />

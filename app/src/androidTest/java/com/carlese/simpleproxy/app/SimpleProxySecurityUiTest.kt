@@ -21,25 +21,25 @@ class SimpleProxySecurityUiTest {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val strings = stringsFor(SettingsRepository.getInstance(ctx).settings.value.language)
 
-        composeRule.onNode(hasContentDescription(strings.addProxy) or hasText(strings.addProxy)).performClick()
+        composeRule.onNodeWithTag("main_add_fab").performClick()
         composeRule.onNodeWithText(strings.save).assertIsNotEnabled()
 
-        composeRule.onNodeWithText(strings.hostLabel).performTextInput("192.0.2.10")
+        composeRule.onNodeWithText(strings.hostLabel).performScrollTo().performTextInput("192.0.2.10")
         composeRule.onNodeWithText(strings.save).assertIsNotEnabled()
 
-        composeRule.onNodeWithText(strings.portLabel).performTextInput("1080")
+        composeRule.onNodeWithText(strings.portLabel).performScrollTo().performTextInput("1080")
         composeRule.onNodeWithText(strings.save).assertIsEnabled()
 
         composeRule.onNodeWithContentDescription(strings.cancel).performClick()
     }
 
     @Test
-    fun optionsScreenDisplaysAlphabeticalLanguageDropdown() {
+    fun settingsScreenDisplaysAlphabeticalLanguageDropdown() {
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
         val strings = stringsFor(SettingsRepository.getInstance(ctx).settings.value.language)
 
-        composeRule.onNodeWithContentDescription(strings.options).performClick()
-        composeRule.onNodeWithText(strings.language).assertIsDisplayed()
+        composeRule.onNodeWithTag("bottom_tab_settings").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(strings.language).performClick()
         composeRule.onAllNodesWithText("English", substring = true).onFirst().assertIsDisplayed()
         composeRule.onAllNodesWithText("Français", substring = true).onFirst().assertIsDisplayed()
